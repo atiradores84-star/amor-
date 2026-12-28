@@ -1,0 +1,13 @@
+const PORT = process.env.PORT || 3000;
+const path=require('path'),express=require('express'),http=require('http'),{Server}=require('socket.io'),{Game}=require('./public/logic.js');
+const app=express(),srv=http.createServer(app),io=new Server(srv),rooms=new Map();
+app.use(express.static(path.join(__dirname,'public')));
+io.on('connection',so=>{let g,room,role;
+ so.on('join',(d,ack)=>{if(g||typeof ack!='function'||!d)return;const id=String(d.room||'').slice(0,20),r=d.role;
+  if(d.create&&rooms.has(id))return ack('Esse código já está em uso.');if(!d.create&&!rooms.has(id))return ack('Sala não encontrada. Quem criou precisa entrar primeiro.');
+  const x=rooms.get(id)||new Game();if(!x.join(r))return ack('Esse papel já está ocupado nessa sala.');
+  rooms.set(id,x);g=x;room=id;role=r;so.join(id);ack()});
+ so.on('msg',m=>{if(!g||!m)return;const ev=g.handle(role,m);if(ev)io.to(room).emit('msg',ev)});
+ so.on('disconnect',()=>{if(!g)return;g.leave(role);if(!g.p.waiter&&!g.p.cook)rooms.delete(room)})});
+setInterval(()=>{for(const[id,g]of rooms){for(const ev of g.tick(.066))io.to(id).emit('msg',ev);io.to(id).volatile.emit('msg',{t:'state',s:g.snap()})}},66);
+srv.listen(PORT,()=>console.log('Restaurante no ar na porta '+PORT));
